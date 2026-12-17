@@ -3,8 +3,9 @@
 Horizon signs players in with their Microsoft account in the launcher and joins online-mode
 (authenticated) servers like vanilla 26.3 does. The launcher plays only with an account that owns
 Minecraft: Java Edition ([the owner gate](#the-owner-gate)), as that account, on LAN and
-offline-mode servers too. There are no offline names. This note is the design, the status of each
-part and what Ludovic has to register.
+offline-mode servers too. Horizon's own game has no offline names; Minecraft: Java Edition instances
+can play as one ([offline profiles](offline-profiles.md), this fork only). This note is the design,
+the status of each part and what Ludovic has to register.
 
 ## What Ludovic registers (needs his accounts)
 
@@ -102,7 +103,9 @@ possible; the launcher just doesn't offer it on its own.
   Microsoft account that owns Minecraft: Java Edition: the offline names, their skins and capes,
   and 0.2.58's hidden developer option are gone. Files from older launchers still load; the next
   save drops them (`offline`, `offline_selected`, `looks` and `skins/` in accounts.json's folder,
-  `dev_offline` in settings.json).
+  `dev_offline` in settings.json). This fork adds offline profiles back for Minecraft: Java
+  Edition instances only ([offline profiles](offline-profiles.md)); Horizon's own game still
+  refuses them.
 - **Who isn't affected:** the game binary itself (`horizon-client`, `horizon-ctl launch`, the
   harnesses, CI), the dedicated server and `horizon-server`, the website. There is no bypass flag:
   the launcher's tests use accounts in a memory store (`MemoryStore`, and `HORIZON_NO_KEYCHAIN`

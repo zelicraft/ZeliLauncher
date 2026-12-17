@@ -511,7 +511,8 @@ fn list_with_packs(
     let mut out = vec![instance_at(
         store,
         DEFAULT.into(),
-        "Horizon".into(),
+        // Zelicraft fork: the home instance is named after the network.
+        "Zelicraft".into(),
         Kind::Default,
         game_home.to_path_buf(),
         game_home.to_path_buf(),

@@ -55,40 +55,12 @@ impl Render for Launcher {
         self.github.note_focus(window);
         self.args_focused = self.args_focus.is_focused(window);
         self.proxy_focused = self.proxy_focus.is_focused(window);
+        self.offline_focused = self.offline_focus.is_focused(window);
         self.settings_query_focused = self.settings_query_focus.is_focused(window);
         let size = window.viewport_size();
         self.window_width = f32::from(size.width);
         self.window_long_side = f32::from(size.width).max(f32::from(size.height));
         self.scale_factor = window.scale_factor();
-        let shown = if t.glass && self.page == Page::Settings {
-            self.behind
-        } else {
-            self.page
-        };
-        let content = match shown {
-            Page::Play => self.play_page(cx),
-            Page::Versions => self.versions_page(cx),
-            Page::Mods => self.mods_page(cx),
-            Page::Servers => self.servers_page(cx),
-            Page::Wardrobe => self.wardrobe_page(cx),
-            Page::Shop => self.shop_page(cx),
-            Page::Settings => self.settings_page(cx),
-        };
-        self.pictures.free_retired(window);
-        self.wardrobe_marks.free_replaced(window);
-        self.shop.free_replaced(window);
-        // The new page fades in and rises a few pixels, as the website's tabs do (`hzl-pop`).
-        let content = div()
-            .relative()
-            .w_full()
-            // Let the page shrink inside the padded flex row so long notices can wrap.
-            .min_w_0()
-            .child(content)
-            .with_animation(
-                ElementId::named_usize("page", self.switches),
-                motion::eased(motion::PAGE),
-                |d, p| d.opacity(p).top(px(motion::PAGE_RISE * (1. - p))),
-            );
         let (reveal, held) = self.opening_phase(window);
         let ui = ease_out_cubic((reveal - 0.3) / 0.7);
         if self.opening.is_none() && window.focused(cx).is_none() {
@@ -149,6 +121,69 @@ impl Render for Launcher {
             }
             self.backdrop.update(cx, |b, cx| b.set(pushed.back, cx));
         }
+        // Zelicraft: the name card, then Play, are the whole window (`zeli_page`);
+        // `ZELI_FULL_LAUNCHER=1` keeps Horizon's full launcher, for development.
+        if !zeli_page::full() {
+            if self.opening.is_some() {
+                self.skip_opening();
+            }
+            let root = div()
+            .id("root")
+            .track_focus(&self.root_focus)
+            .relative()
+            .flex()
+            .flex_col()
+            .size_full()
+            .font_family(theme::FONT)
+            .text_color(t.ink)
+            .overflow_hidden()
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                if ev.keystroke.key == "escape" && this.zeli_settings {
+                    this.zeli_settings = false;
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }))
+            .child(self.zeli_screen(window, cx))
+            .children(self.toast_float());
+            return div()
+                .flex()
+                .flex_col()
+                .relative()
+                .size_full()
+                .children(titlebar::render(&t, window))
+                .child(root.flex_1().min_h_0())
+                .children(titlebar::resize_handles(window));
+        }
+        let shown = if t.glass && self.page == Page::Settings {
+            self.behind
+        } else {
+            self.page
+        };
+        let content = match shown {
+            Page::Play => self.play_page(cx),
+            Page::Versions => self.versions_page(cx),
+            Page::Mods => self.mods_page(cx),
+            Page::Servers => self.servers_page(cx),
+            Page::Wardrobe => self.wardrobe_page(cx),
+            Page::Shop => self.shop_page(cx),
+            Page::Settings => self.settings_page(cx),
+        };
+        self.pictures.free_retired(window);
+        self.wardrobe_marks.free_replaced(window);
+        self.shop.free_replaced(window);
+        // The new page fades in and rises a few pixels, as the website's tabs do (`hzl-pop`).
+        let content = div()
+            .relative()
+            .w_full()
+            // Let the page shrink inside the padded flex row so long notices can wrap.
+            .min_w_0()
+            .child(content)
+            .with_animation(
+                ElementId::named_usize("page", self.switches),
+                motion::eased(motion::PAGE),
+                |d, p| d.opacity(p).top(px(motion::PAGE_RISE * (1. - p))),
+            );
         // Dark: the glass frame over the scene; Light keeps the night one over the dawn.
         let (topbar, sidebar) = if t.glass {
             (
@@ -374,7 +409,7 @@ impl Render for Launcher {
                 .line_height(px(theme::WORDMARK.px * 0.5))
                 .font_weight(FontWeight::BOLD)
                 .text_color(t.ink)
-                .children("HORIZON".chars().enumerate().map(|(i, c)| {
+                .children("ZELICRAFT".chars().enumerate().map(|(i, c)| {
                     let at = held - i as f32 * theme::STAGGER.as_secs_f32() * 1.5;
                     let p = ease_out_cubic(at / theme::ENTER.as_secs_f32());
                     div()

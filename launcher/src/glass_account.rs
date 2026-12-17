@@ -38,6 +38,14 @@ impl Launcher {
     fn glass_who_plays(&self) -> Div {
         let t = self.theme;
         let (uuid, name, status) = match self.accounts.selected() {
+            Some(a) if a.offline => (
+                Some(a.uuid.clone()),
+                a.name.clone(),
+                (
+                    Tone::Off,
+                    tr("Offline profile · Minecraft: Java Edition instances"),
+                ),
+            ),
             Some(a) => (
                 Some(a.uuid.clone()),
                 a.name.clone(),

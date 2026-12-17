@@ -186,11 +186,12 @@ fn profile_face_with(
     use sha1::{Digest, Sha1};
     // An account saved without its skin (signed in before skins were kept, or its profile
     // answered without one) asks Mojang's session server, which needs no token.
-    let url = account
-        .skin
-        .as_ref()
-        .map(|(url, _)| url.clone())
-        .or_else(|| session_skin(&account.uuid, cache, fetch));
+    let url = match &account.skin {
+        Some((url, _)) => Some(url.clone()),
+        // An offline profile has no profile at the session server: its default skin is final.
+        None if account.offline => None,
+        None => session_skin(&account.uuid, cache, fetch),
+    };
     if let Some(url) = &url {
         // Public Minecraft texture URLs only; never send credentials to a skin host.
         let texture = url
@@ -306,6 +307,7 @@ mod tests {
                 "classic".into(),
             )),
             cape: None,
+            offline: false,
         };
         let calls = std::cell::Cell::new(0);
         let fetch = |_: &str| {
@@ -374,6 +376,7 @@ mod tests {
             uuid: uuid.into(),
             skin: None,
             cape: None,
+            offline: false,
         };
         // No default skins in `resources`: the face can only be the session's skin.
         let none = dir.join("no-resources");
@@ -409,6 +412,7 @@ mod tests {
                 "classic".into(),
             )),
             cape: None,
+            offline: false,
         };
         let head = profile_face_with(&account, &dir.join("cache"), &dir, &|_| None).unwrap();
         assert_eq!(head[0], [3, 5, 7, 255]);

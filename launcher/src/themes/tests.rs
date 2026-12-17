@@ -181,7 +181,7 @@ fn a_typed_colour_is_worn_as_is_and_survives_settings_json() {
     // The mockup's swatches are the named accents.
     assert_eq!(Accent::parse("#2563EB"), Some(Accent::BLUE));
     assert_eq!(Accent::BLUE.hex(), "#2563eb");
-    assert_eq!(Accent::VIOLET.hex(), "#6b4bff");
+    assert_eq!(Accent::VIOLET.hex(), "#601890");
     // Any other colour keeps its exact value for the glass look, and its hue for the light one.
     let typed = Accent::parse("#ff8800").unwrap();
     assert_eq!(typed.rgb(), 0xff8800);
@@ -195,19 +195,21 @@ fn a_typed_colour_is_worn_as_is_and_survives_settings_json() {
     }
     // A picked hue wears the violet's saturation and lightness.
     let (h, s, l) = hsl(Accent::custom(120.).rgb());
-    let (_, vs, vl) = hsl(0x6b4bff);
+    let (_, vs, vl) = hsl(SWATCHES[0]);
     assert!((h - 120.).abs() < 1. && (s - vs).abs() < 0.02 && (l - vl).abs() < 0.02);
 }
 
 #[test]
 fn each_theme_brings_back_its_own_accent() {
     let mut kept = std::collections::BTreeMap::new();
-    assert_eq!(starting_accent(None, &kept), Accent::VIOLET);
+    // Zelicraft fork: an unset theme is Zelicraft's, with the logo's plum.
+    assert_eq!(starting_accent(None, &kept).rgb(), 0x601890);
     assert_eq!(starting_accent(Some("sunrise"), &kept).rgb(), 0xc2366f);
     kept.insert("sunrise".to_string(), Accent::TEAL);
     kept.insert(HORIZON.to_string(), Accent::PINK);
+    kept.insert(ZELICRAFT.id.to_string(), Accent::BLUE);
     assert_eq!(starting_accent(Some("sunrise"), &kept), Accent::TEAL);
-    assert_eq!(starting_accent(None, &kept), Accent::PINK);
+    assert_eq!(starting_accent(None, &kept), Accent::BLUE);
     // A theme this launcher doesn't know is Horizon's own.
     assert_eq!(accent_key(Some("from_the_future")), HORIZON);
     assert_eq!(

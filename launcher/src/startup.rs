@@ -38,6 +38,11 @@ pub(super) fn add_fonts(cx: &mut App) {
     cx.text_system()
         .add_fonts(vec![
             Cow::Borrowed(horizon_theme::fonts::GEIST_MONO),
+            Cow::Borrowed(horizon_theme::fonts::RUBIK_REGULAR),
+            Cow::Borrowed(horizon_theme::fonts::RUBIK_MEDIUM),
+            Cow::Borrowed(horizon_theme::fonts::RUBIK_SEMIBOLD),
+            Cow::Borrowed(horizon_theme::fonts::RUBIK_BOLD),
+            Cow::Borrowed(horizon_theme::fonts::BUNGEE),
             Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_REGULAR),
             Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_MEDIUM),
             Cow::Borrowed(horizon_theme::fonts::BRICOLAGE_SEMIBOLD),

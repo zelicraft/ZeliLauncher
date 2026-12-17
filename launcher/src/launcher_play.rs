@@ -357,6 +357,14 @@ impl Launcher {
         true
     }
 
+    /// Whether an offline profile plays the selected instance: a Minecraft: Java Edition one,
+    /// which takes a name and no account. Play and the owner screen treat that as ready; Horizon
+    /// instances still need an account that owns the game.
+    pub(crate) fn offline_plays(&self) -> bool {
+        self.accounts.selected_is_offline()
+            && self.selected_instance().is_some_and(|i| i.java.is_some())
+    }
+
     pub(crate) fn play(&mut self) {
         let id = self
             .selected_instance()
@@ -425,15 +433,16 @@ impl Launcher {
             let log = |line: String| {
                 let _ = tx.send(Msg::Line(Job::Client, line));
             };
-            let cmd = backend::java_game(&instance, server.as_deref(), &log).and_then(|mut cmd| {
-                let vars = instance.vars(cmd.get_program());
-                cmd.envs(vars.iter().map(|(k, v)| (k, v)));
-                let launch = &instance.launch;
-                Ok((
-                    horizon_launcher::launch::wrap_stoppable(cmd, launch, &stop)?,
-                    vars,
-                ))
-            });
+            let cmd =
+                backend::java_game(&instance, server.as_deref(), None, &log).and_then(|mut cmd| {
+                    let vars = instance.vars(cmd.get_program());
+                    cmd.envs(vars.iter().map(|(k, v)| (k, v)));
+                    let launch = &instance.launch;
+                    Ok((
+                        horizon_launcher::launch::wrap_stoppable(cmd, launch, &stop)?,
+                        vars,
+                    ))
+                });
             let _ = tx.send(Msg::JavaGame(instance.id, instance.home, cmd));
         });
     }
@@ -682,6 +691,10 @@ impl Launcher {
     pub(crate) fn load_auth_statuses(&mut self, renew_due: bool) {
         self.auth_checked = Some(Instant::now());
         for account in self.accounts.accounts.clone() {
+            // An offline profile has no sign-in to check or renew.
+            if account.offline {
+                continue;
+            }
             let Some(generation) = self.begin_auth_job(&account.uuid) else {
                 continue;
             };

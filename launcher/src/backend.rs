@@ -907,13 +907,11 @@ fn min_launcher_in(value: Option<&serde_json::Value>) -> Option<String> {
     value?.as_str().and_then(crate::min_launcher::version_in)
 }
 
-/// The links the releases list carries, or the built-in ones without a list.
+/// The built-in links (`launcher/links.json`).
+/// ponytail: Zelicraft fork: the releases list is Horizon's, so its links (their Discord, their official
+/// server, their `min_launcher`) are ignored; read our own list here once we publish one.
 pub fn links() -> Links {
-    release_list()
-        .ok()
-        .and_then(|snapshot| snapshot.releases().ok().map(|r| r.links.clone()))
-        .filter(serde_json::Value::is_object)
-        .map_or_else(Links::default, |links| Links::parse(&links.to_string()))
+    Links::default()
 }
 
 /// The launcher's data folder; `HORIZON_LAUNCHER_HOME` overrides it (for tests and scripts).
@@ -931,7 +929,8 @@ pub fn data_dir() -> PathBuf {
     }
     dirs::data_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("horizon-launcher")
+        .join("zelilauncher")
+        .join("launcher")
 }
 
 /// A canonical path without Windows' verbatim prefix: `canonicalize` gives `\\?\C:\...` there,
@@ -1334,6 +1333,7 @@ fn listed_asset<'a>(
 }
 
 mod developer_play;
+pub mod zelicraft;
 pub use developer_play::client_as;
 
 /// Downloads `release`'s archive for this platform, checks it against `sha256` (its signed
@@ -2165,14 +2165,38 @@ pub fn download_version_for_owner(
     Ok(dir)
 }
 
+/// Downloads Minecraft `id` (any version on Mojang's list) into Horizon's own `minecraft/`
+/// folder for an offline profile: the same public files, in the official launcher's layout,
+/// with no account to ask who owns the game. A player with a Microsoft account that owns it uses
+/// [`download_version_for_owner`]. Returns that folder.
+pub fn download_version_for_offline(
+    id: &str,
+    manifest_sha1: &str,
+    profile: &account::Account,
+    log: &dyn Fn(String),
+) -> Result<PathBuf, String> {
+    let dir = data_dir().join("minecraft");
+    let fetch = crate::downloads::install_metadata;
+    let pins = sources::Pins::for_version(id, manifest_sha1);
+    let pass = Ok(account::Launch {
+        offline_profile: Some(profile.clone()),
+        ..account::Launch::default()
+    });
+    download_for(&pins, &dir, pass, true, &fetch, log)
+        .map_err(|e| e.trim_start_matches("\n  • ").to_string())?;
+    Ok(dir)
+}
+
 /// The command that starts a Java instance's Minecraft, for an account that owns the game: its
 /// version downloaded from Mojang the first time (then it starts offline too), the Java it needs
 /// (the instance's own, else one found here, else Mojang's, downloaded), and the game in the
 /// instance's folder. The caller wraps it (`launch::wrap`) and never logs it: it holds the token.
-/// A Java instance's game, ready to start; `server` (`host[:port]`) is joined once it has.
+/// A Java instance's game, ready to start; `server` (`host[:port]`) is joined once it has, as
+/// `who` (an account's name or UUID, `play --account`) when one is given.
 pub fn java_game(
     instance: &crate::instances::Instance,
     server: Option<&str>,
+    who: Option<&str>,
     log: &dyn Fn(String),
 ) -> Result<Command, String> {
     let game = instance.java.as_ref().ok_or_else(|| {
@@ -2181,7 +2205,7 @@ pub fn java_game(
             instance.name
         )
     })?;
-    let player = account::java_player()?;
+    let player = account::java_player_as(who)?;
     let minecraft = data_dir().join("minecraft");
     let id = mojang::relative(&game.minecraft)?;
     let natives = minecraft.join("natives").join(&id);
@@ -2196,7 +2220,18 @@ pub fn java_game(
     if !marker.is_file() {
         let listed = crate::minecraft_versions::load()?;
         let version = listed.find(&game.minecraft)?;
-        download_version_for_owner(&version.id, &version.sha1, log)?;
+        if player.offline {
+            let profile = account::Account {
+                uuid: player.uuid.clone(),
+                name: player.name.clone(),
+                skin: None,
+                cape: None,
+                offline: true,
+            };
+            download_version_for_offline(&version.id, &version.sha1, &profile, log)?;
+        } else {
+            download_version_for_owner(&version.id, &version.sha1, log)?;
+        }
         fs::write(&marker, "").map_err(|e| format!("{}: {e}", marker.display()))?;
     }
     // The Java the game needs, which also runs a loader's installer.
@@ -2261,7 +2296,8 @@ pub fn java_game(
 }
 
 /// What [`download_for_owner`] does with the owner gate's answer: Mojang's files only for its
-/// `owner`, an account the services said owns the game just now.
+/// `owner`, an account the services said owns the game just now. An offline profile
+/// ([`download_version_for_offline`]) asks nobody: the files are the same for every launcher.
 fn download_for(
     pins: &sources::Pins,
     dir: &Path,
@@ -2271,7 +2307,29 @@ fn download_for(
     log: &dyn Fn(String),
 ) -> Result<(), String> {
     let v = &pins.version;
+    // The one place Mojang's game files are downloaded: every path that reaches it either asked
+    // an owner or is an offline profile, which needs no owner.
+    let download = || {
+        let os = match sources::Os::current() {
+            sources::Os::Linux => "linux",
+            sources::Os::MacOs => "osx",
+            sources::Os::Windows => "windows",
+        };
+        mojang::download_http(pins, dir, os, mojang::JOBS, fetch, &mojang::CANCEL, log)
+    };
     match pass {
+        Ok(account::Launch {
+            offline_profile: Some(profile),
+            ..
+        }) => {
+            let name = profile.name;
+            log(format!(
+                "{name} plays offline: downloading {v} from Mojang"
+            ));
+            download().map_err(|e| {
+                format!("\n  • Horizon tried to download {v} from Mojang for {name}, but: {e}")
+            })
+        }
         Ok(account::Launch {
             owner: Some((owner, _)),
             ..
@@ -2280,12 +2338,7 @@ fn download_for(
             log(format!(
                 "{name} owns Minecraft: downloading {v} from Mojang"
             ));
-            let os = match sources::Os::current() {
-                sources::Os::Linux => "linux",
-                sources::Os::MacOs => "osx",
-                sources::Os::Windows => "windows",
-            };
-            mojang::download_http(pins, dir, os, mojang::JOBS, fetch, &mojang::CANCEL, log).map_err(|e| {
+            download().map_err(|e| {
                 format!("\n  • Horizon tried to download {v} from Mojang for {name}, but: {e}")
             })
         }
@@ -2722,8 +2775,8 @@ pub fn prepare_in_process(options: &prepare::Options, log: &dyn Fn(String)) -> R
     .map(|_| ())
 }
 
-/// Where the game keeps saves and options.txt: `HORIZON_HOME`, else `horizon` in the platform's
-/// data folder (~/.local/share/horizon on Linux, as the release folders' horizon.sh uses). It is
+/// Where the game keeps saves and options.txt: `HORIZON_HOME`, else `zelilauncher/game` in the
+/// platform's data folder, beside the launcher's `zelilauncher/launcher` ([`data_dir`]). It is
 /// never inside a version folder, so installing, updating or removing a version keeps the saves.
 pub fn game_home() -> PathBuf {
     if let Some(home) = std::env::var_os("HORIZON_HOME").filter(|h| !h.is_empty()) {
@@ -2739,7 +2792,8 @@ pub fn game_home() -> PathBuf {
     }
     dirs::data_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("horizon")
+        .join("zelilauncher")
+        .join("game")
 }
 
 /// Whether No AI is on: every AI feature hidden and off (`horizon_platform::no_ai`, kept in the
@@ -3780,9 +3834,11 @@ fn launcher_asset_running_from(appimage: bool) -> Option<&'static str> {
     }
 }
 
-/// Development builds and `HORIZON_LAUNCHER_NO_SELF_UPDATE` never replace themselves.
+/// Never: the launcher releases on the list are Horizon's, and updating would replace this fork.
+/// ponytail: Zelicraft fork without its own release server; turn it back on with our own `DIST_BASES`
+/// and signing keys.
 pub fn self_update_allowed() -> bool {
-    !cfg!(debug_assertions) && std::env::var_os("HORIZON_LAUNCHER_NO_SELF_UPDATE").is_none()
+    false
 }
 
 /// The version in `horizon-launcher --version`'s output (`horizon-launcher 0.1.5`).
@@ -5373,6 +5429,7 @@ mod tests {
             name: "Notch".into(),
             skin: None,
             cape: None,
+            offline: false,
         };
         let secrets = serde_json::from_str(
             r#"{"refresh_token":"r","minecraft_token":"t","minecraft_expires_at":1,"owns":true}"#,
@@ -5435,13 +5492,6 @@ mod tests {
         assert!(body("download_for").contains("mojang::download_http("));
         assert!(body("download_for_owner").contains("account::launch("));
         assert!(!body("download_for_owner").contains("launch_for_game("));
-        // `download_for` is defined once and called once, by `download_for_owner`.
-        assert_eq!(backend.matches("download_for(").count(), 2);
-        assert!(body("download_for_owner").contains("download_for("));
-        // Refilling an incomplete store asks the same gate and names no host or download itself.
-        assert!(body("refill_own_store").contains("download_for_owner("));
-        assert!(!body("refill_own_store").contains("mojang::"));
-        // It runs at start-up, never on Play, which also runs `complete_assets`.
         let public = |f: &str| {
             let start = backend
                 .find(&format!(
@@ -5459,6 +5509,16 @@ pub fn {f}("
                         )
                         .unwrap()]
         };
+        // `download_for` is defined once, called by `download_for_owner` and by the offline
+        // profile's download, which asks no owner (the files are Mojang's public ones).
+        assert_eq!(backend.matches("download_for(").count(), 3);
+        assert!(body("download_for_owner").contains("download_for("));
+        assert!(public("download_version_for_offline").contains("download_for("));
+        assert!(!public("download_version_for_offline").contains("launch_for_game("));
+        // Refilling an incomplete store asks the same gate and names no host or download itself.
+        assert!(body("refill_own_store").contains("download_for_owner("));
+        assert!(!body("refill_own_store").contains("mojang::"));
+        // It runs at start-up, never on Play, which also runs `complete_assets`.
         assert!(public("reuse_prepared_everywhere").contains("refill_own_store("));
         assert!(!public("complete_assets").contains("refill_own_store("));
         for host in [
@@ -7441,9 +7501,9 @@ pub fn {f}("
     #[test]
     fn links_fall_back_to_the_built_in_ones() {
         let defaults = Links::default();
-        assert_eq!(defaults.discord, "https://discord.gg/playhorizon");
-        assert_eq!(defaults.sponsor, "https://opencollective.com/horizonrust");
-        assert_eq!(defaults.website, "https://playhorizon.dev");
+        assert_eq!(defaults.discord, "https://discord.gg/zelicraft");
+        assert_eq!(defaults.sponsor, "");
+        assert_eq!(defaults.website, "https://zelicraft.com");
         assert_eq!(
             Links::parse(r#"{"roadmap":"https://example.org/tasks","docs":" "}"#),
             Links {

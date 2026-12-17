@@ -11,13 +11,14 @@ use std::{
 
 const USAGE: &str = "usage: cargo horizon-mod use-jar <path> [--take <prefix>]...";
 
-/// The game's jar store: `$HORIZON_HOME/jars`, else `<platform data dir>/horizon/jars`
+/// The game's jar store: `$HORIZON_HOME/jars`, else `<platform data dir>/zelilauncher/game/jars`
 /// (matching `horizon_client_render::logging::game_home().join("jars")`).
 pub fn default_jar_store() -> PathBuf {
     let home = match std::env::var_os("HORIZON_HOME").filter(|h| !h.is_empty()) {
         Some(h) => PathBuf::from(h),
         None => horizon_mod_package::selection::data_dir_with(|key| std::env::var_os(key))
-            .join("horizon"),
+            .join("zelilauncher")
+            .join("game"),
     };
     home.join("jars")
 }

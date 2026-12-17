@@ -627,6 +627,54 @@ impl Launcher {
             let plays = selected.as_ref() == Some(&a.uuid);
             let uuid = a.uuid.clone();
             let mut actions = div().flex().gap(px(4.));
+            if a.offline {
+                // An offline profile: no sign-in to refresh or sign out of.
+                if !plays {
+                    let uuid = uuid.clone();
+                    actions = actions.child(
+                        button(format!("select-{i}"), "Play as", Kind::Secondary, &t).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.play_as(&uuid);
+                                cx.notify();
+                            }),
+                        ),
+                    );
+                }
+                let remove_id = uuid.clone();
+                actions = actions.child(
+                    button(format!("remove-offline-{i}"), "Remove", Kind::Ghost, &t).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            let mut accounts = Accounts::load();
+                            let result = accounts
+                                .remove(account::store(), &remove_id)
+                                .and_then(|()| accounts.save());
+                            if result.is_ok() {
+                                this.accounts = accounts;
+                            }
+                            cx.notify();
+                        }),
+                    ),
+                );
+                n += 1;
+                rows = rows.child(account_row(
+                    Some(self.profile_heads.draw(Some(&a.uuid), 32., self.scale, &t)),
+                    a.name.clone(),
+                    Some(
+                        div()
+                            .child(tr(if plays {
+                                "Offline profile · plays"
+                            } else {
+                                "Offline profile"
+                            }))
+                            .child(tr("Minecraft: Java Edition instances: single player and \
+                                 offline-mode servers"))
+                            .into_any_element(),
+                    ),
+                    actions,
+                    &t,
+                ));
+                continue;
+            }
             if plays {
                 actions = actions.child(
                     button(format!("offline-{i}"), "Play offline", Kind::Ghost, &t).on_click(
@@ -740,7 +788,100 @@ impl Launcher {
                 &t,
             ));
         }
+        // An offline profile: a name with no Microsoft account behind it.
+        n += 1;
+        let focused = self.offline_focused;
+        let glass = glass_ui::flat();
+        let placeholder = tr("A name, 3 to 16 letters, digits or _");
+        let field = div()
+            .id("offline-profile-name")
+            .track_focus(&self.offline_focus)
+            .flex()
+            .items_center()
+            .w(px(220.))
+            .h(px(30.))
+            .px(px(12.))
+            .overflow_hidden()
+            .border_2()
+            .border_color(if focused { t.accent } else { t.outline })
+            .bg(t.well)
+            .font_family(theme::MONO)
+            .text_size(px(12.))
+            .cursor_text()
+            .child(if glass {
+                line_edit::content_in_width(&self.offline_input, &t, focused, placeholder)
+            } else {
+                line_edit::content_with(
+                    &self.offline_input,
+                    &t,
+                    focused,
+                    false,
+                    false,
+                    placeholder.into(),
+                )
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                window.focus(&this.offline_focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                match line_edit::handle(&mut this.offline_input, ev, cx) {
+                    line_edit::Key::Enter => this.add_offline_profile(),
+                    line_edit::Key::Escape => window.blur(cx),
+                    line_edit::Key::Pass => return,
+                    _ => {}
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        let field = line_edit::mouse(field, cx, |this| &mut this.offline_input);
+        let actions = div().flex().items_center().gap(px(6.)).child(field).child(
+            button("add-offline", "Add offline profile", Kind::Secondary, &t).on_click(
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.add_offline_profile();
+                    cx.notify();
+                }),
+            ),
+        );
+        let detail = match &self.offline_error {
+            Some(why) => div()
+                .text_color(t.danger)
+                .child(why.clone())
+                .into_any_element(),
+            None => div()
+                .child(tr(
+                    "A name with no Microsoft account, for Minecraft: Java Edition instances: \
+                     single player and offline-mode servers. Horizon's own game needs a Microsoft \
+                     account that owns it.",
+                ))
+                .into_any_element(),
+        };
+        rows = rows.child(account_row(
+            None,
+            tr("Offline profile").to_string(),
+            Some(detail),
+            actions,
+            &t,
+        ));
         (rows, n)
+    }
+
+    /// Adds the name typed in Settings as an offline profile and plays as it.
+    pub(crate) fn add_offline_profile(&mut self) {
+        let name = self.offline_input.text().trim().to_owned();
+        let mut accounts = Accounts::load();
+        let added = accounts
+            .add_offline(&name)
+            .and_then(|account| accounts.save().map(|()| account));
+        match added {
+            Ok(_) => {
+                self.accounts = accounts;
+                self.offline_input.set(String::new());
+                self.offline_error = None;
+                self.load_profile_heads();
+            }
+            Err(why) => self.offline_error = Some(why),
+        }
     }
 
     /// Adding a Microsoft account, or signing one in again: what the row is called, what is

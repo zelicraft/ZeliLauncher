@@ -8,12 +8,12 @@
 /// Horizon's official survival server (SMP), offered once at the top of the server list by the
 /// game and the launcher (`launcher/links.json` may name another). Its SRV record leads to the
 /// port.
-pub const OFFICIAL_SERVER: &str = "play.playhorizon.dev";
+pub const OFFICIAL_SERVER: &str = "play.zelicraft.com";
 
 /// The official server's earlier addresses: the game and the launcher move a server list's
 /// entries for them to [`OFFICIAL_SERVER`], once. A move appends the old address here (and to
 /// `official_server_previous` in `launcher/links.json`).
-pub const OFFICIAL_SERVER_PREVIOUS: &[&str] = &["horizon.bunchy7s.dev"];
+pub const OFFICIAL_SERVER_PREVIOUS: &[&str] = &[];
 
 /// Afri-Network, a partner server the game added once below the official server (#9299) until
 /// the partnership ended: kept so the game can take back out the entry it added.
@@ -21,15 +21,15 @@ pub const WITHDRAWN_PARTNER_SERVER: &str = "afri-network.co.za";
 
 /// [`OFFICIAL_SERVER`] with the port its SRV record gives, for askers that don't look SRV up
 /// (the telemetry server's status checks).
-pub const OFFICIAL_SERVER_STATUS: &str = "play.playhorizon.dev:24454";
+pub const OFFICIAL_SERVER_STATUS: &str = "play.zelicraft.com:25565";
 
 /// Horizon's website, where the launcher is downloaded: the game started without its prepared
 /// files sends the player there.
-pub const WEBSITE: &str = "https://playhorizon.dev";
+pub const WEBSITE: &str = "https://zelicraft.com";
 
 /// The launcher's download page, named when the game refuses a folder the launcher never
 /// registered (a launcher too old to register it).
-pub const LAUNCHER_DOWNLOAD: &str = "https://playhorizon.dev/download";
+pub const LAUNCHER_DOWNLOAD: &str = "https://zelicraft.com";
 
 /// Minecraft's product links, offered by the official build's Mods screen.
 pub const MINECRAFT_WEBSITE: &str = "https://minecraft.net";
@@ -80,16 +80,16 @@ pub const FRIENDS_HELP: &str =
     "https://gitlab.com/horizon-rust/horizon/-/blob/main/docs/play-with-friends.md#troubleshooting";
 
 /// Horizon community invite used by launcher defaults.
-pub const COMMUNITY_DISCORD: &str = "https://discord.gg/playhorizon";
+pub const COMMUNITY_DISCORD: &str = "https://discord.gg/zelicraft";
 
 /// The sponsoring hosting provider’s referral page.
 pub const HOSTING_PARTNER: &str = "https://my.sculkhosting.com/ref/horizon";
 
 /// The official cosmetics shop.
-pub const SHOP: &str = "https://playhorizon.dev/shop";
+pub const SHOP: &str = "https://zelicraft.com/store";
 
 /// The official launcher installer's product home.
-pub const LAUNCHER_ABOUT: &str = "https://playhorizon.dev";
+pub const LAUNCHER_ABOUT: &str = "https://zelicraft.com";
 
 /// Cargo's canonical source identity for the crates.io registry.
 pub const CARGO_CRATES_IO_SOURCE: &str = "registry+https://github.com/rust-lang/crates.io-index";

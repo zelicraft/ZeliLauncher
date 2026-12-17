@@ -103,7 +103,7 @@ Start the client (needs a signed-in Microsoft account that owns Minecraft: Java 
 - `--join`: Join a friend's world with its invite code
 - `--server`: Join this server at once: an address, or a server of the list by name or position
 - `--arg`: An extra argument for the game, passed through as-is (repeatable), for example --server-thread
-- `--account`: Play this launch as this signed-in account (its name or UUID), without changing the one `account select` picked: several games can play as several accounts at once
+- `--account`: Play this launch as this account (its name or UUID, Microsoft or an offline profile), without changing the one `account select` picked: several games can play as several accounts at once
 
 MCP: `play` (its `arg` needs `confirm: true`), then the `game_*` tools.
 
@@ -182,11 +182,21 @@ MCP: `links`.
 
 ## `horizon-launcher account list`
 
-The signed-in accounts and which one plays.
+The accounts in the list and which one plays.
 
     horizon-launcher account list
 
 MCP: `account_list`.
+
+## `horizon-launcher account add-offline`
+
+Add an offline profile: a name with no Microsoft account behind it, for Minecraft: Java Edition instances (single player and offline-mode servers), like other non-premium launchers.
+
+    horizon-launcher account add-offline <NAME>
+
+- `NAME`
+
+MCP: none: the player's switch.
 
 ## `horizon-launcher account sign-in`
 

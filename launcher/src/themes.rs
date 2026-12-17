@@ -72,6 +72,57 @@ pub struct Theme {
     pub look: Look,
 }
 
+/// Zelicraft's palette, the website's (ZelicraftWeb `index.css` / `zelicraft.css`): the pale
+/// lilac paper, white cards, ink #22004b, the logo's plum for actions, under the pink-to-orchid
+/// sky field with grassy block hills and the sun yellow.
+pub const ZELICRAFT_DAY: Night = Night {
+    sky: [0xc96bf2, 0xd078f6, 0xd884fa, 0xe58bff, 0xee9fff, 0xf6b4ff],
+    page: 0xfbf1ff,
+    side: 0xf3e1fc,
+    card: 0xffffff,
+    card_alpha: 0.94,
+    card_hi: 0xffffff,
+    card_hi_alpha: 0.98,
+    stroke: 0x601890,
+    stroke_alpha: 0.14,
+    rule_alpha: 0.12,
+    ink: 0x22004b,
+    ink_soft: 0x2e0f52,
+    muted: 0x35155a,
+    accent: 0x601890,
+    accent_hi: 0x3d0b60,
+    on_accent: 0xffffff,
+    success: 0x15803d,
+    warn: 0x8a5a00,
+    danger: 0xb42318,
+    dark: false,
+    art: SkyArt {
+        sun: [0xfff6c4, 0xffe27a, 0xffd23f],
+        far: 0xe7a3ff,
+        near: 0xc86ef0,
+        cloud: [0xffffff, 0xfbeaff, 0xf7dcff],
+        lit: [0xffffff; 3],
+        shade: 0xe4bdf5,
+        star: 0xffffff,
+        mood: Mood::Plain,
+        land: Land::Blocks {
+            grass: [0x8de8a8, 0x5fe08a],
+            leaves: 0x4cc97a,
+        },
+    },
+};
+
+/// Zelicraft: the launcher's own look, and the one an unset `Settings::theme` gets.
+pub const ZELICRAFT: Theme = Theme {
+    id: "zelicraft",
+    name: "Zelicraft",
+    description: "The Zelicraft sky",
+    sky: ZELICRAFT_DAY.sky,
+    accent: ThemeAccent::Colour(0x601890),
+    palette: Some(&ZELICRAFT_DAY),
+    look: Look::Painted,
+};
+
 /// Nord's polar night and snow storm, with the frost accent.
 pub const NORD_DARK: Night = Night {
     sky: [0x2e3440, 0x2e3440, 0x313845, 0x353d4b, 0x3b4252, 0x434c5e],
@@ -516,7 +567,8 @@ pub const TAIGA: Theme = Theme {
 pub const HORIZON_DESCRIPTION: &str = "The pixel sunset";
 
 /// The launcher themes past Horizon's own sky: the featured families first, then the older ones.
-pub const THEMES: [Theme; 10] = [
+pub const THEMES: [Theme; 11] = [
+    ZELICRAFT,
     SUNRISE,
     HYPR_NEON,
     DEEP_OCEAN,
@@ -548,15 +600,16 @@ pub fn starting_accent(
         .unwrap_or_else(|| theme(id).map_or(Accent::VIOLET, |t| t.accent.accent()))
 }
 
-/// The theme named `id` (`Settings::theme`); None for Horizon's own sky or a name this launcher
-/// doesn't know.
+/// The theme named `id` (`Settings::theme`); Zelicraft's when unset. None for a name this
+/// launcher doesn't know (Horizon's own sky, which the Zelicraft fork no longer offers).
 pub fn theme(id: Option<&str>) -> Option<&'static Theme> {
-    THEMES.iter().find(|t| Some(t.id) == id)
+    let id = id.unwrap_or(ZELICRAFT.id);
+    THEMES.iter().find(|t| t.id == id)
 }
 
 /// The glass look's colour for each of [`Accent::ALL`]: the mockup's swatches.
 pub const SWATCHES: [u32; 7] = [
-    0x6b4bff, 0x2563eb, 0x0f766e, 0x15803d, 0xc2410c, 0xdc2626, 0xbe185d,
+    0x601890, 0x2563eb, 0x0f766e, 0x15803d, 0xc2410c, 0xdc2626, 0xbe185d,
 ];
 
 /// [`Accent::ALL`]'s names, in its order.

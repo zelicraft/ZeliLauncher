@@ -26,6 +26,8 @@ const NOT_TOOLS: &[&str] = &[
     "account sign-in",
     "account list",
     "account session",
+    // Who plays is the player's own answer, and an offline profile takes a name of its own.
+    "account add-offline",
 ];
 
 /// Commands that delete the player's things: their tools need `confirm: true`.

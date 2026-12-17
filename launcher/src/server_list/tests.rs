@@ -233,10 +233,10 @@ fn the_official_server_is_put_on_top_once() {
     // Already there under the player's own name and spelling: not duplicated.
     let home = scratch("official-present");
     let mut list = List::load(&home);
-    list.add("SMP", "Play.PlayHorizon.dev:25565").unwrap();
+    list.add("SMP", "Play.Zelicraft.com:25565").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home), ["Play.PlayHorizon.dev:25565"]);
+    assert_eq!(ips(&home), ["Play.Zelicraft.com:25565"]);
     // A list that can't be read is left alone, and offered again once it can be.
     let home = scratch("official-broken");
     fs::write(home.join(FILE), b"not nbt").unwrap();
@@ -262,6 +262,7 @@ fn offered_at(home: &Path, servers: &[(&str, &str)], marker: &str) {
 }
 
 #[test]
+#[ignore = "Zelicraft fork: links.json has no earlier official address to move from"]
 fn a_moved_official_server_moves_the_players_entry_once() {
     let new = OFFICIAL_ADDRESS;
     // Under the player's own name, in any spelling of the old address: the address moves, the
@@ -358,8 +359,8 @@ fn a_moved_official_server_moves_the_players_entry_once() {
 fn the_official_address_comes_from_links_json() {
     // The defaults: the new host, and the old one to move from.
     let defaults = Links::default();
-    assert_eq!(defaults.official_server, "play.playhorizon.dev");
-    assert_eq!(defaults.official_server_previous, ["horizon.bunchy7s.dev"]);
+    assert_eq!(defaults.official_server, "play.zelicraft.com");
+    assert!(defaults.official_server_previous.is_empty());
     // The file on main says the same.
     let file = Links::parse(include_str!("../../links.json"));
     assert_eq!(file, defaults);

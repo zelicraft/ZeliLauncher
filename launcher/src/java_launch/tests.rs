@@ -23,6 +23,7 @@ fn player() -> Player {
         uuid: "069a79f444e94726a5befca90e38aaf5".into(),
         token: "mc-token".into(),
         xuid: "2535400000000000".into(),
+        offline: false,
     }
 }
 
@@ -63,6 +64,41 @@ fn modern() -> Value {
             {"name": "a:common:1-again", "downloads": {"artifact": {"path": "a/common/1/common-1.jar"}}}
         ]
     })
+}
+
+#[test]
+fn an_offline_profile_plays_as_legacy_with_its_own_name_and_uuid() {
+    let dir = scratch("offline");
+    let (mc, game, natives) = (dir.join("mc"), dir.join("game"), dir.join("natives"));
+    let player = Player {
+        name: "Offline".into(),
+        uuid: "b50ad385829d3141a2167e7d7539ba7f".into(),
+        token: "0".into(),
+        xuid: String::new(),
+        offline: true,
+    };
+    let cmd = command(
+        &modern(),
+        &Launch {
+            minecraft: &mc,
+            game_dir: &game,
+            natives: &natives,
+            java: &dir.join("java"),
+            memory_mb: 2048,
+            jvm_args: &[],
+            player: &player,
+            os: "linux",
+            window: None,
+            server: None,
+        },
+    )
+    .unwrap();
+    let a = args(&cmd);
+    let at = |s: &str| a.iter().position(|x| x == s).unwrap();
+    assert_eq!(a[at("--username") + 1], "Offline");
+    assert_eq!(a[at("--uuid") + 1], "b50ad385829d3141a2167e7d7539ba7f");
+    assert_eq!(a[at("--accessToken") + 1], "0");
+    assert_eq!(a[at("--userType") + 1], "legacy");
 }
 
 #[test]

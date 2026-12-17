@@ -3135,6 +3135,7 @@ dependencies = [
  "image",
  "keyring",
  "libc",
+ "md-5",
  "objc2-app-kit 0.3.2",
  "object 0.39.1",
  "oo7",
@@ -3390,6 +3391,7 @@ dependencies = [
  "log",
  "serde",
  "ureq",
+ "url",
  "windows-sys 0.61.2",
 ]
 

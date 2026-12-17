@@ -104,12 +104,8 @@ impl Launcher {
     pub(super) fn launcher_theme_row(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
         let current = themes::theme(self.settings.theme.as_deref()).map(|th| th.id);
-        let mut options: Vec<(Option<&'static str>, &'static str, &'static str, Night)> = vec![(
-            None,
-            "Horizon",
-            themes::HORIZON_DESCRIPTION,
-            theme::night::NIGHT,
-        )];
+        // Zelicraft fork: no card for Horizon's own sunset; an unset theme is Zelicraft's.
+        let mut options: Vec<(Option<&'static str>, &'static str, &'static str, Night)> = vec![];
         options.extend(themes::THEMES.iter().map(|th| {
             let night = th.palette.copied().unwrap_or(Night {
                 sky: th.sky,

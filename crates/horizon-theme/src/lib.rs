@@ -10,7 +10,8 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-pub const FONT: &str = "Geist";
+/// Zelicraft: Rubik, the website's face (`fonts::RUBIK_*`).
+pub const FONT: &str = "Rubik";
 pub const MONO: &str = "Geist Mono";
 pub mod glass;
 pub mod night;
@@ -21,6 +22,13 @@ pub const PIXEL: &str = "Pixelify Sans";
 
 /// The bundled font files.
 pub mod fonts {
+    /// Zelicraft's faces, the website's (SIL OFL, `OFL-Rubik.txt`, `OFL-Bungee.txt`): Rubik cut
+    /// static from its variable font, latin and latin-ext merged.
+    pub const RUBIK_REGULAR: &[u8] = include_bytes!("../fonts/Rubik-Regular.ttf");
+    pub const RUBIK_MEDIUM: &[u8] = include_bytes!("../fonts/Rubik-Medium.ttf");
+    pub const RUBIK_SEMIBOLD: &[u8] = include_bytes!("../fonts/Rubik-SemiBold.ttf");
+    pub const RUBIK_BOLD: &[u8] = include_bytes!("../fonts/Rubik-Bold.ttf");
+    pub const BUNGEE: &[u8] = include_bytes!("../fonts/Bungee-Regular.ttf");
     pub const GEIST_REGULAR: &[u8] = include_bytes!("../fonts/Geist-Regular.ttf");
     pub const GEIST_MEDIUM: &[u8] = include_bytes!("../fonts/Geist-Medium.ttf");
     pub const GEIST_SEMIBOLD: &[u8] = include_bytes!("../fonts/Geist-SemiBold.ttf");

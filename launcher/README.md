@@ -165,12 +165,15 @@ The opening, then Play ([clip](docs/opening.webm)):
   (`horizon_launcher::shortcut`). **Remove shortcut** moves it to the trash; it is found by the
   instance id inside it, so a rename doesn't lose it. `horizon-launcher instance shortcut
   [instance] [--remove]`; `HORIZON_LAUNCHER_DESKTOP` points it at another folder.
-- **Accounts and quick switch**: the top bar's account chip opens a menu of the signed-in
-  Microsoft accounts. Picking one plays as it from the next Play; that account must own the game
-  ([Microsoft accounts](#microsoft-accounts)). There are no offline names: the project decided
-  that Horizon plays only with a Microsoft account that owns Minecraft: Java Edition. The
-  Console's Share log takes the account names out of the log. `horizon-launcher account select
-  <name>`.
+- **Accounts and quick switch**: the top bar's account chip opens a menu of the accounts in the
+  launcher. Picking one plays as it from the next Play; a Microsoft account must own the game
+  ([Microsoft accounts](#microsoft-accounts)). **Offline profiles** put a Minecraft name with no
+  Microsoft account behind it in the list, for a Minecraft: Java Edition instance to play as
+  (single player and offline-mode servers), like other non-premium launchers
+  ([offline profiles](../docs/offline-profiles.md)): Settings → Account → Offline profile, or
+  `horizon-launcher account add-offline <name>`. Horizon's own game still needs an account that
+  owns Minecraft: Java Edition. The Console's Share log takes the account names out of the log.
+  `horizon-launcher account select <name>`.
 - **Accent and Home background**: on top of Dark, Light or System, Settings > Launcher picks an
   accent (Horizon's violet, blue, teal, green, amber, red or pink, any hue, or any colour typed as
   hex in the dark look) and a picture of the player's own behind Home (PNG, JPEG or WebP, cropped
@@ -412,8 +415,9 @@ and don't set `%ERRORLEVEL%` / `$LASTEXITCODE`. Scripts that need the exit code 
     horizon-launcher game-args [<line>]             show or set the extra arguments the game starts with
     horizon-launcher update [--check]               Horizon and the launcher
     horizon-launcher logs [--lines N] [--crash]     the end of the game's log, or its newest crash report
-    horizon-launcher account [list]                 the Microsoft accounts signed in (* = plays)
+    horizon-launcher account [list]                 the accounts in the list (* = plays)
     horizon-launcher account sign-in                sign in in your browser with a code
+    horizon-launcher account add-offline <name>     a name with no Microsoft account, for a Java Edition instance
     horizon-launcher account sign-out <name>
     horizon-launcher account select <name>          play as this account
     horizon-launcher instance [list]                the instances and their game folders (* = Play starts it)
@@ -530,6 +534,15 @@ deletes as soon as it has read it. Sign out removes the tokens.
 Sign-in needs Horizon's own Azure app registration: its client ID is built in from
 `HORIZON_MSA_CLIENT_ID` (and `HORIZON_MSA_CLIENT_ID` at run time overrides it; empty = not
 configured). How it works: [docs/microsoft-account.md](../docs/microsoft-account.md).
+
+### Offline profiles
+
+An offline profile is a name with no Microsoft account behind it, for a Minecraft: Java Edition
+instance (single player and offline-mode servers), as other non-premium launchers have. It keeps no
+tokens, never reaches the services, and takes the UUID an offline-mode server gives that name; the
+instance's files come from Mojang's public servers on the first Play. Horizon's own game still needs
+an account that owns Minecraft: Java Edition. `horizon-launcher account add-offline <name>`, or
+Settings → Account → Offline profile: [docs/offline-profiles.md](../docs/offline-profiles.md).
 
 ## Logs and crash reports
 

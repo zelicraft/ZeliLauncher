@@ -7,13 +7,13 @@
 //! player's own accent comes out as it does on the website.
 
 /// The mockup's defaults: accent, how much white the plates take, and their blur in px.
-pub const ACCENT: u32 = 0x6b4bff;
+pub const ACCENT: u32 = 0x601890;
 pub const TINT: f32 = 0.06;
 pub const BLUR: f32 = 24.;
 /// Behind the scene before it is drawn.
 pub const PAGE: u32 = 0x0a0919;
 /// The dark text on a light accent, and on the white buttons.
-pub const ON_LIGHT: u32 = 0x100a1f;
+pub const ON_LIGHT: u32 = 0x22004b;
 /// A running game or server, and a ready instance.
 pub const LIVE: u32 = 0x4ade80;
 /// Busy (pulsing) and partly-working states.
@@ -29,23 +29,24 @@ pub const SCRIM: u32 = 0x07050f;
 
 /// Text families: Geist for everything, Bricolage for page, instance and dialog names.
 pub const FONT: &str = crate::FONT;
-pub const DISPLAY_FONT: &str = "Bricolage Grotesque Display";
-pub const HEADING_FONT: &str = "Bricolage Grotesque Heading";
+/// Zelicraft: Bungee for the big titles, as the website's `.zc-display`; Rubik for the rest.
+pub const DISPLAY_FONT: &str = "Bungee";
+pub const HEADING_FONT: &str = "Rubik";
 
 /// Corners, in px. No step anywhere: everything is round.
 pub mod radius {
     /// Dialogs.
-    pub const MODAL: f32 = 28.;
-    /// Panels (the sidebar, cards, the tabbed panel).
-    pub const PANEL: f32 = 20.;
+    pub const MODAL: f32 = 22.;
+    /// Panels (the sidebar, cards, the tabbed panel): the website's 14px cards.
+    pub const PANEL: f32 = 14.;
     /// Menus and popovers; choice cards in dialogs.
-    pub const POPOVER: f32 = 16.;
+    pub const POPOVER: f32 = 14.;
     /// The Play group, the big icon buttons, the top bar's tab strip.
     pub const LARGE: f32 = 14.;
     /// Rows, chips, fields in dialogs.
     pub const ROW: f32 = 12.;
-    /// Buttons, tabs, small fields, menu rows.
-    pub const CONTROL: f32 = 10.;
+    /// Buttons, tabs, small fields, menu rows: pills, as the website's `.zc-btn`.
+    pub const CONTROL: f32 = 999.;
     /// The sidebar rows' ⋯ button.
     pub const SMALL: f32 = 9.;
 }
@@ -250,9 +251,11 @@ mod tests {
     /// canvas for the sRGB bytes): an independent check of the OKLab maths and the plate's mix.
     #[test]
     fn mixes_match_the_browser() {
-        let g = Glass::default_look();
+        // The mockup's violet (Zelicraft's default accent is the logo's plum since the fork).
+        const MOCKUP: u32 = 0x6b4bff;
+        let g = Glass::new(MOCKUP, TINT, BLUR);
         let soft = oklab(g.accent_soft);
-        let mixed = [0, 1, 2].map(|i| oklab(ACCENT)[i] * 0.52 + oklab(0xffffff)[i] * 0.48);
+        let mixed = [0, 1, 2].map(|i| oklab(MOCKUP)[i] * 0.52 + oklab(0xffffff)[i] * 0.48);
         for (i, want) in [0.772018, 0.0291158, -0.12693].into_iter().enumerate() {
             assert!(
                 (mixed[i] - want).abs() < 1e-3,

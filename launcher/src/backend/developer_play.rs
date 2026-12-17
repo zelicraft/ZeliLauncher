@@ -8,7 +8,14 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
     }
     play_step("reading the sign-in");
     let hint = |refused: String| format!("{refused} {}", crate::i18n::tr(SIGN_IN_HINT));
-    let session = if crate::developer_offline::enabled(tag) && who.is_none() {
+    // Zelicraft: the selected offline profile plays as its name (`--name`), with no session.
+    let offline = who
+        .is_none()
+        .then(|| account::Accounts::load().selected().filter(|a| a.offline).map(|a| a.name.clone()))
+        .flatten();
+    let session = if offline.is_some() {
+        None
+    } else if crate::developer_offline::enabled(tag) && who.is_none() {
         crate::developer_offline::require_capability(tag)?;
         None
     } else {
@@ -42,6 +49,8 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
         if let Some(e) = account::take_unsaved() {
             eprintln!("{e}");
         }
+    } else if let Some(name) = offline {
+        cmd.arg("--name").arg(name);
     } else {
         crate::developer_offline::mark(&mut cmd);
         eprintln!("{}", crate::i18n::tr(crate::developer_offline::NOTICE));

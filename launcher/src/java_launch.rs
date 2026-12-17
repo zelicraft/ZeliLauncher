@@ -20,6 +20,9 @@ pub struct Player {
     pub uuid: String,
     pub token: String,
     pub xuid: String,
+    /// An offline profile: the game is told it has no Microsoft account (`--userType legacy`),
+    /// as other non-premium launchers tell it.
+    pub offline: bool,
 }
 
 impl std::fmt::Debug for Player {
@@ -378,7 +381,7 @@ pub fn command(version: &Value, launch: &Launch) -> Result<Command, String> {
         ("auth_session", format!("token:{}:{}", p.token, p.uuid)),
         ("auth_xuid", p.xuid.clone()),
         ("clientid", String::new()),
-        ("user_type", "msa".into()),
+        ("user_type", if p.offline { "legacy" } else { "msa" }.into()),
         ("user_properties", "{}".into()),
         ("version_name", id.to_string()),
         (

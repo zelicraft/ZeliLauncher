@@ -238,6 +238,7 @@ fn the_whole_chain() {
                 "slim".into()
             )),
             cape: Some("http://textures.minecraft.net/texture/cape2".into()),
+            offline: false,
         }
     );
     assert_eq!(secrets.minecraft_token, "mc-token");
@@ -316,6 +317,7 @@ fn notch() -> Account {
         name: "Notch".into(),
         skin: None,
         cape: None,
+        offline: false,
     }
 }
 
@@ -414,6 +416,7 @@ fn splitscreen_gets_the_other_accounts_that_still_hold() {
         name: name.into(),
         skin: None,
         cape: None,
+        offline: false,
     };
     let expired = Secrets {
         minecraft_expires_at: 0,
@@ -494,6 +497,7 @@ fn splitscreen_never_hands_over_an_account_sent_back_to_sign_in() {
         name: "Eve".into(),
         skin: None,
         cape: None,
+        offline: false,
     };
     accounts.add(&store, eve, &refused).unwrap();
     accounts.selected = Some(UUID.into());
@@ -672,6 +676,7 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
         name: "Alex".into(),
         skin: None,
         cape: None,
+        offline: false,
     });
     accounts.selected = Some("other".into());
     let pass = launch(&ep, Some("test-client"), &store, &mut accounts).unwrap();
@@ -710,6 +715,7 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
         name: "Alex".into(),
         skin: None,
         cape: None,
+        offline: false,
     });
     accounts.play_as("other").unwrap();
     let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
@@ -818,6 +824,7 @@ fn accounts_keep_secrets_in_the_store_only() {
         name: "Notch".into(),
         skin: None,
         cape: None,
+        offline: false,
     };
     let secrets = Secrets {
         refresh_token: "r".into(),
@@ -1054,6 +1061,7 @@ fn has_owner_asks_the_selected_account_first() {
                 name: "Other".into(),
                 skin: None,
                 cape: None,
+                offline: false,
             },
             &secrets("x-token", false),
         )
@@ -1120,6 +1128,7 @@ fn session_files_are_private_and_complete() {
         name: "Notch".into(),
         skin: None,
         cape: None,
+        offline: false,
     };
     let secrets = Secrets {
         refresh_token: "r".into(),
@@ -1174,6 +1183,7 @@ fn play_as_picks_a_signed_in_account() {
             name: "Ludo".into(),
             skin: None,
             cape: None,
+            offline: false,
         }],
         ..Accounts::default()
     };
@@ -2442,6 +2452,7 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
         name: "Alex".into(),
         skin: None,
         cape: None,
+        offline: false,
     });
     // This launch plays as Alex: it is Alex who is told to sign in again (Notch owning the game
     // doesn't let Alex play), and Notch is still the one `account select` picked.
@@ -2461,7 +2472,7 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
         &mut accounts,
         "not-signed-in",
     );
-    assert_eq!(gone.unwrap_err(), "That account isn't signed in.");
+    assert_eq!(gone.unwrap_err(), "That account isn't in the account list.");
     assert_eq!(accounts.selected.as_deref(), Some(UUID));
 }
 
@@ -2487,6 +2498,7 @@ fn splitscreen_stops_renewing_other_accounts_once_out_of_time() {
         name: "Cal".into(),
         skin: None,
         cape: None,
+        offline: false,
     };
     accounts.add(&store, cal, &expired).unwrap();
     accounts.selected = Some(UUID.into());
@@ -2560,6 +2572,7 @@ fn a_launch_saving_late_keeps_sign_ins_and_outs_made_meanwhile() {
         name: name.into(),
         skin: None,
         cape: None,
+        offline: false,
     };
     let mut before = signed_in(&store, &secrets("mc-token", true));
     before.accounts.push(other("gone", "Leaving"));
@@ -3034,4 +3047,82 @@ fn a_redirect_that_fails_its_lookup_leaves_no_earlier_one() {
         "Could not reach XSTS: the server's address could not be found (DNS). Check your internet \
          connection."
     );
+}
+
+#[test]
+fn offline_profiles_take_the_uuid_offline_mode_servers_give() {
+    // Java's `UUID.nameUUIDFromBytes("OfflinePlayer:" + name)`: what offline-mode servers, the
+    // game's own default skins and other non-premium launchers use, so a world or a server sees
+    // the same player it always did.
+    assert_eq!(offline_uuid("Notch"), "b50ad385829d3141a2167e7d7539ba7f");
+    assert_eq!(offline_uuid("Alex"), "36532b5ec4423dbba24cc7e55d0f979a");
+    assert_eq!(offline_uuid("Notch"), offline_uuid("Notch"));
+}
+
+#[test]
+fn offline_profiles_take_one_minecraft_name_each() {
+    let mut accounts = Accounts::default();
+    for refused in ["", "ab", "a name", "this_name_is_too_long", "ï"] {
+        assert!(accounts.add_offline(refused).is_err(), "{refused:?}");
+    }
+    let added = accounts.add_offline(" Notch ").unwrap();
+    assert_eq!(added.name, "Notch");
+    assert!(added.offline && accounts.selected_is_offline());
+    // Names ignore case, as the game's and the other launchers' lists do.
+    assert!(accounts.add_offline("notch").is_err());
+    // A Microsoft account with that name can't share the row either.
+    let store = MemoryStore::default();
+    accounts
+        .add(&store, notch(), &secrets("mc-token", true))
+        .unwrap();
+    assert!(accounts.add_offline("Notch").is_err());
+}
+
+#[test]
+fn an_offline_profile_plays_without_an_owner_or_a_keychain() {
+    let (mock, ep) = mock(|_| {});
+    let store = Reading(&MemoryStore::default(), Mutex::default());
+    let mut accounts = Accounts::default();
+    accounts.add_offline("Notch").unwrap();
+    let pass = launch(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert_eq!(
+        pass.offline_profile.as_ref().map(|a| a.name.as_str()),
+        Some("Notch")
+    );
+    assert!(pass.session.is_none() && pass.owner.is_none());
+    // No sign-in: no keychain item, no request to the services.
+    assert_eq!(*store.1.lock().unwrap(), Vec::<String>::new());
+    assert!(mock.lock().unwrap().log.is_empty());
+}
+
+#[test]
+fn an_offline_profile_plays_java_with_its_name_and_no_token() {
+    let (_, ep) = mock(|_| {});
+    let store = MemoryStore::default();
+    let mut accounts = Accounts::default();
+    accounts.add_offline("Notch").unwrap();
+    let player = java_player_with(&ep, Some("test-client"), &store, &mut accounts).unwrap();
+    assert_eq!(
+        (
+            player.name.as_str(),
+            player.uuid.as_str(),
+            player.token.as_str(),
+            player.offline
+        ),
+        ("Notch", "b50ad385829d3141a2167e7d7539ba7f", "0", true)
+    );
+    assert_eq!(player.xuid, "");
+}
+
+#[test]
+fn horizon_itself_refuses_an_offline_profile_and_says_where_it_plays() {
+    let (_, ep) = mock(|_| {});
+    let store = MemoryStore::default();
+    let mut accounts = Accounts::default();
+    accounts.add_offline("Notch").unwrap();
+    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
+    let said = refused.to_string();
+    assert!(said.contains("Notch"), "{said}");
+    assert!(said.contains("offline profile"), "{said}");
+    assert!(said.contains("Java Edition"), "{said}");
 }

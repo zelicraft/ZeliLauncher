@@ -10,6 +10,11 @@
 //! Minecraft: Java Edition, as other launchers do, and the game plays as the selected account.
 //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
 //!
+//! Offline profiles ([`Account::offline`]) are the other launchers' non-premium accounts: a name
+//! with no Microsoft account behind it, for a Minecraft: Java Edition instance only (single
+//! player and offline-mode servers). They keep no secrets, never reach the services and never
+//! pass the owner gate; Horizon's own game needs a Microsoft account that owns the game.
+//!
 //! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
 //! build time, or at run time to override it. Without one, sign-in says it is not configured.
 pub mod session;
@@ -736,6 +741,43 @@ pub struct Account {
     pub skin: Option<(String, String)>,
     #[serde(default)]
     pub cape: Option<String>,
+    /// An offline profile: a name with no Microsoft account behind it, for a Minecraft: Java
+    /// Edition instance (single player and offline-mode servers). It keeps no secrets and never
+    /// reaches the services. Missing is a Microsoft account, as before offline profiles existed.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub offline: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// The UUID a Java game gives an offline player called `name`: `UUID.nameUUIDFromBytes` of
+/// `OfflinePlayer:<name>`, the version 3 (MD5) UUID offline-mode servers and other non-premium
+/// launchers use, so a world or a server sees the same player it always did.
+pub fn offline_uuid(name: &str) -> String {
+    use md5::{Digest, Md5};
+    let mut md5 = Md5::new();
+    md5.update(format!("OfflinePlayer:{name}").as_bytes());
+    let mut bytes: [u8; 16] = md5.finalize().into();
+    // Version 3 (name-based, MD5) and the IETF variant, as Java sets them.
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A Minecraft name, trimmed: 3 to 16 letters, digits or `_`, as the game takes it.
+pub fn offline_name(name: &str) -> Result<&str, String> {
+    let name = name.trim();
+    if (3..=16).contains(&name.chars().count())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        Ok(name)
+    } else {
+        Err(format!(
+            "{name:?} is not a Minecraft name: 3 to 16 letters, digits or _."
+        ))
+    }
 }
 
 /// The profile; none when the account has none (it doesn't own the game, or never made one).
@@ -775,6 +817,7 @@ fn profile(ep: &Endpoints, token: &str) -> Result<Option<Account>, String> {
             ))
         }),
         cape: active("capes").and_then(|c| str_field(&c, "url")),
+        offline: false,
     }))
 }
 
@@ -2087,6 +2130,32 @@ impl Accounts {
         let uuid = self.selected.as_ref()?;
         self.accounts.iter().find(|a| &a.uuid == uuid)
     }
+    /// Whether the account that plays is an offline profile: no Microsoft account, no token.
+    pub fn selected_is_offline(&self) -> bool {
+        self.selected().is_some_and(|a| a.offline)
+    }
+    /// Adds the offline profile `name` and selects it. Its UUID is the one an offline-mode server
+    /// gives that name ([`offline_uuid`]); it keeps no secrets.
+    pub fn add_offline(&mut self, name: &str) -> Result<Account, String> {
+        let name = offline_name(name)?;
+        if self
+            .accounts
+            .iter()
+            .any(|a| a.name.eq_ignore_ascii_case(name))
+        {
+            return Err(format!("{name} is already in the account list."));
+        }
+        let account = Account {
+            uuid: offline_uuid(name),
+            name: name.to_owned(),
+            skin: None,
+            cape: None,
+            offline: true,
+        };
+        self.accounts.push(account.clone());
+        self.selected = Some(account.uuid.clone());
+        Ok(account)
+    }
     /// Find an account by name (any case) or UUID (with or without dashes).
     pub fn find(&self, who: &str) -> Option<&Account> {
         let undashed = who.replace('-', "").to_lowercase();
@@ -2133,10 +2202,10 @@ impl Accounts {
             .any(|a| secrets_in(store, &a.uuid).is_some_and(|s| s.owns))
     }
 
-    /// Plays as the signed-in account `uuid`.
+    /// Plays as the account `uuid`, Microsoft or offline.
     pub fn play_as(&mut self, uuid: &str) -> Result<(), String> {
         if !self.accounts.iter().any(|a| a.uuid == uuid) {
-            return Err("That account isn't signed in.".into());
+            return Err("That account isn't in the account list.".into());
         }
         self.selected = Some(uuid.to_string());
         Ok(())
@@ -2149,10 +2218,14 @@ impl Accounts {
         }
     }
 
-    /// Sign out: the secrets leave the keychain, the account the list.
+    /// Sign out: the secrets leave the keychain, the account the list. An offline profile has
+    /// none to delete.
     pub fn remove(&mut self, store: &dyn SecretStore, uuid: &str) -> Result<(), String> {
-        let _operation = session::lock(store)?;
-        store.delete(uuid)?;
+        let offline = self.accounts.iter().any(|a| a.uuid == uuid && a.offline);
+        if !offline {
+            let _operation = session::lock(store)?;
+            store.delete(uuid)?;
+        }
         self.accounts.retain(|a| a.uuid != uuid);
         if self.selected.as_deref() == Some(uuid) {
             self.selected = None;
@@ -2207,6 +2280,8 @@ pub struct Launch {
     /// A renewed sign-in the keychain refused to keep: it plays now, and may have to sign in
     /// again next time.
     pub unsaved: Option<String>,
+    /// The offline profile that plays: no Microsoft account, no session, no ownership asked.
+    pub offline_profile: Option<Account>,
 }
 
 /// The last [`Launch::unsaved`], for the window or the terminal to show once.
@@ -2239,6 +2314,14 @@ pub fn launch(
             break;
         }
         let plays = Some(&account.uuid) == selected.as_ref();
+        // An offline profile keeps no secrets and is never asked about: it plays as its name,
+        // which is all an offline-mode server takes.
+        if account.offline {
+            if plays {
+                pass.offline_profile = Some(account);
+            }
+            continue;
+        }
         let operation = session::lock(store);
         let read = match store.get(&account.uuid) {
             Ok(text) => text.and_then(|s| serde_json::from_str::<Secrets>(&s).ok()),
@@ -2305,7 +2388,8 @@ pub fn launch(
             }
         }
     }
-    if owned {
+    // An offline profile plays without an owner: that is what it is for.
+    if owned || pass.offline_profile.is_some() {
         Ok(pass)
     } else {
         Err(NoOwner {
@@ -2327,6 +2411,17 @@ pub fn launch_for_game(
         accounts.selected = accounts.accounts.first().map(|a| a.uuid.clone());
     }
     let pass = launch(ep, client_id, store, accounts)?;
+    if let Some(profile) = &pass.offline_profile {
+        // The game Horizon ships has no offline session: an offline profile plays the real
+        // Minecraft: Java Edition (a Java instance) instead.
+        return Err(NoOwner {
+            keyring: Some(format!(
+                "{} is an offline profile: it plays Minecraft: Java Edition instances, not \
+                 Horizon's own game, which needs a Microsoft account that owns it.",
+                profile.name
+            )),
+        });
+    }
     let owns = accounts
         .selected()
         .and_then(|a| secrets_in(store, &a.uuid))
@@ -2802,14 +2897,27 @@ fn account_sessions_until(
 /// ([`launch`]): the selected account when it owns the game, else one that does. With no answer
 /// from the services, an account that owned it plays with its last token. Mojang's game takes the
 /// token on its command line, as Mojang's launcher gives it; that command is never logged.
+/// An offline profile plays as its name, with the token offline launchers give (`0`).
 pub fn java_player() -> Result<crate::java_launch::Player, String> {
+    java_player_as(None)
+}
+
+/// [`java_player`] for one launch as `who` (`play --account`), another account or an offline
+/// profile: who plays changes for this launch only.
+pub fn java_player_as(who: Option<&str>) -> Result<crate::java_launch::Player, String> {
     let mut accounts = Accounts::load();
+    let saved = accounts.selected.clone();
+    if let Some(who) = who {
+        accounts.play_as(who)?;
+    }
     let player = java_player_with(
         &Endpoints::live(),
         client_id().as_deref(),
         store(),
         &mut accounts,
     );
+    // Who plays is this launch's only: `save_renewed` keeps the accounts it renewed, not this.
+    accounts.selected = saved;
     if let Err(e) = accounts.save_renewed() {
         log_line(format_args!("Horizon: the accounts are not saved: {e}"));
     }
@@ -2823,6 +2931,15 @@ fn java_player_with(
     accounts: &mut Accounts,
 ) -> Result<crate::java_launch::Player, String> {
     let pass = launch(ep, client_id, store, accounts).map_err(|e| e.to_string())?;
+    if let Some(profile) = pass.offline_profile {
+        return Ok(crate::java_launch::Player {
+            name: profile.name,
+            uuid: profile.uuid,
+            token: "0".into(),
+            xuid: String::new(),
+            offline: true,
+        });
+    }
     let kept = || {
         let order = accounts.selected().into_iter().chain(&accounts.accounts);
         order
@@ -2839,6 +2956,7 @@ fn java_player_with(
         uuid: account.uuid,
         token: secrets.minecraft_token,
         xuid: secrets.xuid.unwrap_or_default(),
+        offline: false,
     })
 }
 

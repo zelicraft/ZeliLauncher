@@ -179,35 +179,21 @@ pub(crate) fn version_tag(tag: &str) -> Div {
         )
 }
 
-/// Horizon's mark: two stems, their reflection below, and the horizon across in the accent.
-pub(crate) fn mark(size: f32, t: &Theme) -> Div {
-    let u = size / 16.;
-    let stem = |x: f32, y: f32, color: Hsla| {
-        div()
-            .absolute()
-            .left(px(x * u))
-            .top(px(y * u))
-            .w(px(2. * u))
-            .h(px(4. * u))
-            .bg(color)
-    };
+/// Zelicraft's logo (the app icon), where Horizon's drawn mark was.
+static ZELICRAFT_MARK: std::sync::LazyLock<std::sync::Arc<gpui::Image>> =
+    std::sync::LazyLock::new(|| {
+        std::sync::Arc::new(gpui::Image::from_bytes(
+            gpui::ImageFormat::Png,
+            include_bytes!("../../packaging/icons/hicolor/64x64/apps/horizon.png").to_vec(),
+        ))
+    });
+
+/// Zelicraft's mark at `size` points.
+pub(crate) fn mark(size: f32, _t: &Theme) -> Div {
     div()
-        .relative()
         .flex_none()
         .size(px(size))
-        .child(stem(4., 3., t.ink))
-        .child(stem(10., 3., t.ink))
-        .child(stem(4., 8., t.ink.opacity(0.36)))
-        .child(stem(10., 8., t.ink.opacity(0.36)))
-        .child(
-            div()
-                .absolute()
-                .left(px(u))
-                .top(px(7. * u))
-                .w(px(14. * u))
-                .h(px(u))
-                .bg(t.accent),
-        )
+        .child(gpui::img(ZELICRAFT_MARK.clone()).size(px(size)))
 }
 
 /// The last thing the player did was press Tab: focused controls show a ring (a click focuses them

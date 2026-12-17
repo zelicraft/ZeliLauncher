@@ -125,6 +125,9 @@ impl Launcher {
                 3,
                 actions,
             ))
+            .children(self.zelicraft_card(cx).map(|card| {
+                motion::enter(ElementId::named_usize("home-zelicraft", self.switches), 4, card)
+            }))
             .children(self.prepare_notice(cx).map(|notice| notice.mt(px(12.))))
             .children(
                 self.client_error
@@ -230,6 +233,82 @@ impl Launcher {
                 self.pick_kind(kind, cx);
             }
         }
+    }
+
+    /// Zelicraft's server on Home, as the website shows it: a white card with the logo, the name
+    /// in Bungee and the address, and Play on the website's sun-yellow pill, which starts the
+    /// selected instance straight into the server (`--server`). None without an address.
+    fn zelicraft_card(&mut self, cx: &mut Context<Self>) -> Option<Div> {
+        const INK: u32 = 0x22004b;
+        let address = self.links.official_server.clone();
+        if address.is_empty() {
+            return None;
+        }
+        let join = address.clone();
+        let play = crate::keyboard(
+            div()
+                .id("zelicraft-join")
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(px(8.))
+                .h(px(44.))
+                .px(px(24.))
+                .rounded(px(radius::CONTROL))
+                .bg(ui::color(0xffd23f))
+                .hover(|s| s.bg(ui::color(0xffdc66)))
+                .active(|s| s.bg(ui::color(0xf5c518)))
+                .cursor_pointer()
+                .font_family(horizon_theme::glass::FONT)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(15.))
+                .text_color(ui::color(INK))
+                .child(ui::icon("play", 16., ui::color(INK)))
+                .child(tr("Play"))
+                .tooltip(ui::tip(trf("Join {server}", &[("server", &address)])))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.quick_play("--server", join.clone());
+                    cx.notify();
+                })),
+            &self.theme,
+        );
+        Some(
+            div()
+                .mt(px(20.))
+                .flex()
+                .items_center()
+                .gap(px(14.))
+                .p(px(14.))
+                .max_w(px(560.))
+                .rounded(px(radius::PANEL))
+                .bg(gpui::white().opacity(0.94))
+                .border_1()
+                .border_color(ui::color(0xebd3f8))
+                .child(self.horizon_mark(44.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .font_family(horizon_theme::glass::DISPLAY_FONT)
+                                .text_size(px(18.))
+                                .line_height(px(24.))
+                                .text_color(ui::color(INK))
+                                .child("ZELICRAFT"),
+                        )
+                        .child(
+                            div()
+                                .font_family(horizon_theme::glass::FONT)
+                                .text_size(px(13.))
+                                .text_color(ui::color(0x6e5689))
+                                .child(address),
+                        ),
+                )
+                .child(play),
+        )
     }
 
     /// The instance's icon and its name in Bricolage, 64 px at this width
@@ -374,7 +453,11 @@ impl Launcher {
             .px(px(10.))
             .py(px(6.))
             .rounded(px(radius::CONTROL))
-            .bg(gpui::black().opacity(0.28))
+            .bg(if ui::light() {
+                gpui::white().opacity(0.88)
+            } else {
+                gpui::black().opacity(0.28)
+            })
             .self_start()
             .flex()
             .flex_wrap()
@@ -711,11 +794,12 @@ impl Launcher {
                 )
             }
             None => {
-                let owner = if horizon_launcher::developer_offline::selected() {
-                    Some(true)
-                } else {
-                    self.owner
-                };
+                let owner =
+                    if horizon_launcher::developer_offline::selected() || self.offline_plays() {
+                        Some(true)
+                    } else {
+                        self.owner
+                    };
                 // `HORIZON_LAUNCHER_PREVIEW_OWNER=1`: Play as for an owner with the game's files
                 // ready, to drive Build and play in debug builds without a sign-in.
                 let preview = cfg!(debug_assertions)

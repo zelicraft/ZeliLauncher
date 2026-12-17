@@ -120,8 +120,12 @@ enum ServersCmd {
 }
 #[derive(Subcommand)]
 enum AccountCmd {
-    /// The signed-in accounts and which one plays
+    /// The accounts in the list and which one plays
     List,
+    /// Add an offline profile: a name with no Microsoft account behind it, for Minecraft: Java
+    /// Edition instances (single player and offline-mode servers), like other non-premium
+    /// launchers
+    AddOffline { name: String },
     /// Sign in with a Microsoft account in your browser (device code). Play needs one that owns
     /// Minecraft: Java Edition
     SignIn {
@@ -769,8 +773,9 @@ enum Cmd {
         /// --server-thread
         #[arg(long = "arg", value_name = "ARG", allow_hyphen_values = true)]
         arg: Vec<String>,
-        /// Play this launch as this signed-in account (its name or UUID), without changing
-        /// the one `account select` picked: several games can play as several accounts at once
+        /// Play this launch as this account (its name or UUID, Microsoft or an offline
+        /// profile), without changing the one `account select` picked: several games can play
+        /// as several accounts at once
         #[arg(long, value_name = "WHO")]
         account: Option<String>,
     },
@@ -1529,15 +1534,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
         } => {
             let instance = instances::for_launch(instance.as_deref())?;
             if instance.java.is_some() {
-                if version.is_some()
-                    || world.is_some()
-                    || join.is_some()
-                    || creative
-                    || account.is_some()
-                {
+                if version.is_some() || world.is_some() || join.is_some() || creative {
                     return Err(format!(
-                        "{} plays Minecraft: Java Edition: --version, --world, --creative, \
-                         --join and --account are for Horizon instances.",
+                        "{} plays Minecraft: Java Edition: --version, --world, --creative and \
+                         --join are for Horizon instances.",
                         instance.name
                     ));
                 }
@@ -1545,8 +1545,12 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                     let list = server_list::List::load(&instance.home);
                     server_list::find(&list, &server).map_or(server, |(_, s)| s.ip)
                 });
-                let mut cmd =
-                    backend::java_game(&instance, server.as_deref(), &|line| eprintln!("{line}"))?;
+                let mut cmd = backend::java_game(
+                    &instance,
+                    server.as_deref(),
+                    account.as_deref(),
+                    &|line| eprintln!("{line}"),
+                )?;
                 if let Some(e) = account::take_unsaved() {
                     eprintln!("{e}");
                 }
@@ -1568,7 +1572,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                     Accounts::load()
                         .find(&who)
                         .ok_or_else(|| {
-                            format!("No signed-in account {who}. See `horizon-launcher account`.")
+                            format!("No account {who}. See `horizon-launcher account`.")
                         })?
                         .uuid
                         .clone(),
@@ -2001,7 +2005,7 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
         accounts
             .find(who)
             .cloned()
-            .ok_or_else(|| format!("No signed-in account {who}. See `horizon-launcher account`."))
+            .ok_or_else(|| format!("No account {who}. See `horizon-launcher account`."))
     };
     match action {
         AccountCmd::List => {
@@ -2009,16 +2013,24 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                 json(serde_json::json!({
                     "accounts": accounts.accounts.iter().map(|a| serde_json::json!({
                         "name": a.name, "uuid": a.uuid,
+                        "offline": a.offline,
                         "selected": accounts.selected.as_ref() == Some(&a.uuid),
-                        "authentication": account::session::status(account::store(), &a.uuid),
+                        "authentication": if a.offline {
+                            serde_json::Value::Null
+                        } else {
+                            serde_json::to_value(
+                                account::session::status(account::store(), &a.uuid)
+                            ).unwrap_or(serde_json::Value::Null)
+                        },
                     })).collect::<Vec<_>>(),
                     "sign_in_configured": account::client_id().is_some(),
                     "owner": accounts.has_owner(account::store()),
                 }));
             } else if accounts.accounts.is_empty() {
                 println!(
-                    "No Microsoft account signed in. Play needs one that owns Minecraft: Java \
-                     Edition: horizon-launcher account sign-in"
+                    "No account yet. Add an offline profile (a name, no Microsoft account) with \
+                     horizon-launcher account add-offline NAME, or sign in with \
+                     horizon-launcher account sign-in."
                 );
             } else {
                 for a in &accounts.accounts {
@@ -2027,6 +2039,10 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                     } else {
                         " "
                     };
+                    if a.offline {
+                        println!("{mark} {}  {}  offline profile", a.name, a.uuid);
+                        continue;
+                    }
                     let status = account::session::status(account::store(), &a.uuid);
                     // Why it couldn't be checked (a keyring that didn't answer, #12179).
                     let why = match status.state {
@@ -2035,7 +2051,7 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                     };
                     println!("{mark} {}  {}  {}{why}", a.name, a.uuid, status.label());
                 }
-                if !accounts.has_owner(account::store()) {
+                if !accounts.has_owner(account::store()) && !accounts.selected_is_offline() {
                     println!(
                         "{} {}",
                         account::NoOwner::default(),
@@ -2044,7 +2060,25 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                 }
             }
         }
+        AccountCmd::AddOffline { name } => {
+            let added = accounts.add_offline(&name)?;
+            accounts.save()?;
+            if as_json {
+                json(serde_json::json!({ "offline": added.name, "uuid": added.uuid }));
+            } else {
+                println!(
+                    "Added the offline profile {}. It plays Zelicraft and Minecraft: Java \
+                     Edition instances with the name {}, as offline-mode servers see it.",
+                    added.name, added.name
+                );
+            }
+        }
         AccountCmd::Refresh { who } => {
+            if find(&accounts, &who)?.offline {
+                return Err(format!(
+                    "{who} is an offline profile: it has no sign-in to renew."
+                ));
+            }
             let status = account::session::refresh(&who)?;
             if as_json {
                 json(serde_json::to_value(&status).map_err(|e| e.to_string())?);
@@ -2055,6 +2089,12 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
             }
         }
         AccountCmd::Session { who } => {
+            if find(&accounts, &who)?.offline {
+                return Err(format!(
+                    "{who} is an offline profile: it has no session file. It plays Minecraft: \
+                     Java Edition instances with its name and an empty token."
+                ));
+            }
             let dir = backend::game_home().join("sessions");
             match (account::session::renew_for_game(&dir, &who), as_json) {
                 (Ok(file), true) => json(serde_json::json!({ "session_file": file })),
@@ -2115,13 +2155,21 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
             let a = find(&accounts, &who)?;
             accounts.remove(account::store(), &a.uuid)?;
             accounts.save()?;
-            println!("Signed out {}.", a.name);
+            if a.offline {
+                println!("Removed the offline profile {}.", a.name);
+            } else {
+                println!("Signed out {}.", a.name);
+            }
         }
         AccountCmd::Select { who } => {
             let a = find(&accounts, &who)?;
             accounts.play_as(&a.uuid)?;
             accounts.save()?;
-            println!("The game plays as {}.", a.name);
+            if a.offline {
+                println!("Minecraft: Java Edition instances play as {}.", a.name);
+            } else {
+                println!("The game plays as {}.", a.name);
+            }
         }
     }
     Ok(())

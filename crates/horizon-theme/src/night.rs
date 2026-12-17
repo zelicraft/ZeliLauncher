@@ -6,8 +6,8 @@ use crate::{step, Blocks, Step, Web};
 
 /// The UI family (optical size 14: Regular, Medium, SemiBold, Bold) and the display family
 /// (Bold at optical size 72, for page and instance names). Mono stays [`crate::MONO`].
-pub const FONT: &str = "Bricolage Grotesque";
-pub const DISPLAY_FONT: &str = "Bricolage Grotesque Display";
+pub const FONT: &str = "Rubik";
+pub const DISPLAY_FONT: &str = "Bungee";
 
 /// Instance names and page titles, in [`DISPLAY_FONT`].
 pub const DISPLAY: Step = step(

@@ -101,6 +101,7 @@ mod welcome;
 mod while_playing;
 mod window_root;
 mod worlds_page;
+mod zeli_page;
 
 use gpui::{
     actions, div, ease_out_quint, prelude::*, px, relative, size, Animation, AnimationExt,
@@ -548,6 +549,16 @@ struct Launcher {
     proxy_input: line_edit::LineEdit,
     proxy_focused: bool,
     proxy_focus: FocusHandle,
+    /// Settings' Add an offline profile field, the same way (`blocks_settings`), and why the
+    /// last name was refused.
+    offline_input: line_edit::LineEdit,
+    offline_focused: bool,
+    offline_focus: FocusHandle,
+    offline_error: Option<String>,
+    /// What Zelicraft's Play is doing (`zeli_page`).
+    zeli: zeli_page::ZeliState,
+    /// Zelicraft's settings dialog is open.
+    zeli_settings: bool,
     /// Opt-in data collection: the player's answer and Settings' section (`collection`).
     collection: collection::Collection,
     /// Settings' "Connect an AI agent" (`agents_page`).
@@ -700,7 +711,7 @@ fn page_after_startup(page: Page, data_folder_failed: bool) -> Page {
 fn menus() -> Vec<Menu> {
     vec![
         Menu {
-            name: "Horizon Launcher".into(),
+            name: "Zelicraft Launcher".into(),
             items: vec![MenuItem::action(tr("Quit Horizon Launcher"), Quit)],
             disabled: false,
         },
@@ -1042,6 +1053,7 @@ mod tests {
             name: "TestAccount".into(),
             skin: None,
             cape: None,
+            offline: false,
         }));
         assert!(sign_in_change(&mut shown, SignInState::Starting).is_some());
         assert!(sign_in_change(&mut shown, SignInState::Starting).is_none());
@@ -1066,7 +1078,7 @@ mod tests {
     #[test]
     fn the_app_menu_has_quit() {
         let menus = super::menus();
-        assert_eq!(menus[0].name, "Horizon Launcher");
+        assert_eq!(menus[0].name, "Zelicraft Launcher");
         assert!(matches!(
             &menus[0].items[0],
             gpui::MenuItem::Action { name, .. } if name == "Quit Horizon Launcher"

@@ -198,6 +198,12 @@ impl Launcher {
             ),
             proxy_focused: false,
             proxy_focus: cx.focus_handle(),
+            offline_input: line_edit::LineEdit::new(String::new(), 16, 18),
+            offline_focused: false,
+            offline_focus: cx.focus_handle(),
+            offline_error: None,
+            zeli: Default::default(),
+            zeli_settings: false,
             settings,
             settings_save_error: migration_error,
             links: backend::Links::default(),
@@ -334,8 +340,12 @@ impl Launcher {
         });
         this.load_profile_heads();
         this.load_auth_statuses(true);
-        this.fetch_startup_releases();
-        this.mods_auto_update();
+        // Zelicraft's Play takes its builds from GitHub (`zeli_page`): Horizon's list, its
+        // updates and the mods' are only the full launcher's.
+        if zeli_page::full() {
+            this.fetch_startup_releases();
+            this.mods_auto_update();
+        }
         this.fetch_links();
         this.watch_shop(cx);
         if home::getting_ready_preview() {
